@@ -497,6 +497,29 @@ console.log('== 刹车 11：成功标准逐条打勾')
 check('replace_all 一次全打勾 → 拒绝', () => denies(decideGuard('edit', { file_path: 'PROJECT.md', old_string: '- [ ] ', new_string: '- [x] ', replace_all: true }, teamProj)))
 check('逐条打勾 → 放行', () => passes(decideGuard('edit', { file_path: 'PROJECT.md', old_string: '- [ ] 书名定稿', new_string: '- [x] 书名定稿' }, teamProj)))
 
+console.log('== 刹车 12：弹窗提问要让不懂行的人看得懂（11-30 实测）')
+{
+  const ask = (question, options) => ({ questions: [{ header: '决定', question, options }] })
+  const plainOpts = [
+    { label: '先保证不被封号（推荐）', description: '慢一点，但账号最安全' },
+    { label: '先求快', description: '马上能用，有小概率被限制' },
+    { label: '我不懂，按你推荐的来', description: '按推荐做，以后能改' },
+  ]
+  check('大白话提问 → 放行', () => passes(decideGuard('ask_user_question', ask('你更在乎哪一样？', plainOpts), teamProj)))
+  check('选项里写技术名 → 拒绝', () => denies(decideGuard('ask_user_question', ask('用哪套做法？', [{ label: '方案一', description: '用 PostMessage 和 WM_CHAR 输入' }, ...plainOpts]), teamProj)))
+  check('小写英文技术词 → 拒绝', () => denies(decideGuard('ask_user_question', ask('要不要 sidecar？', plainOpts), teamProj)))
+  check('内部代号 → 拒绝', () => denies(decideGuard('ask_user_question', ask('先做 M0 还是 M1？', plainOpts), teamProj)))
+  check('中文行话 → 拒绝', () => denies(decideGuard('ask_user_question', ask('能接受注入吗？', plainOpts), teamProj)))
+  check('选项说明太长 → 拒绝', () => denies(decideGuard('ask_user_question', ask('你更在乎哪一样？', [{ label: '甲', description: '很'.repeat(70) }]), teamProj)))
+  check('日常英文名（GitHub、PPT、AI）→ 放行', () => passes(decideGuard('ask_user_question', ask('课件做成 PPT 还是 PDF？AI 生成的图要标出来吗？', plainOpts), teamProj)))
+  check('引号里引用用户材料的英文 → 放行', () => passes(decideGuard('ask_user_question', ask('「Unit 4 Living with technology」这一课要不要放进去？', plainOpts), teamProj)))
+  check('参数是 JSON 字符串也查', () => denies(decideGuard('ask_user_question', JSON.stringify(ask('用 FastAPI 吗？', plainOpts)), teamProj)))
+  check('拒绝理由带改法', () => assert.match(decideGuard('ask_user_question', ask('用 FastAPI 吗？', plainOpts), teamProj), /按你推荐的来/))
+  check('罗马数字题号、方向 A/B → 放行', () => passes(decideGuard('ask_user_question', ask('第 IV 大题要不要讲？还是只讲方向 A？', plainOpts), teamProj)))
+  check('要用户照着建的文件名放进「」→ 放行', () => passes(decideGuard('ask_user_question', ask('要不要你自己建一个空文件「.team/commit-authorized」？', plainOpts), teamProj)))
+  check('别的工具不查', () => passes(decideGuard('write', { file_path: 'README.md', content: 'FastAPI sidecar' }, teamProj)))
+}
+
 fs.rmSync(tmp, { recursive: true, force: true })
 console.log(failed === 0 ? '\n全部通过' : `\n${failed} 项失败`)
 process.exit(failed === 0 ? 0 : 1)
