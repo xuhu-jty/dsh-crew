@@ -1,99 +1,67 @@
-# Crew：让 AI 团队替你把项目做完
+# Crew（v1.0）：跨品类 AI 项目团队微内核
 
-Crew 是 DeepSeek Harness（DHS）的纯工作流与硬刹车插件（无额外前端面板干扰）。你说一句"用 crew 做 ××"，负责的 AI（下面叫 Lead）先把你没说清的地方问清楚，再带着成员一路做到能交付；验收后的小修小补则自动走轻量 `hotfix` 通道快速闭环。
+Crew 是 DeepSeek Harness（DHS）的轻量总控与硬刹车插件。不论是**软件开发、长篇创作、音视频制作、课件画册，还是算法冲榜**，你说一句"用 crew 做 ××"，Lead 会先筛掉伪需求、验货挂载这一行真正前 10% 的手艺卡（`.team/craft.md`）、用首件真小样锁住味道，再带着团队一路做到可交付；日常微调与修 Bug 则走 `stage: hotfix` 秒级闭环。
 
 [![一分钟看懂 crew：同一句话，两条路](media/crew-why-poster.jpg)](media/crew-why.mp4)
 
 ▶ [一分钟介绍视频](media/crew-why.mp4)
 
-## 为什么要用它
+## 为什么是「微内核 + 外挂手艺卡」？
 
-直接让 AI 做，它几秒就说"做完了"。打开一看，常常要的不是这个、缺了一块，或者一出错就满屏英文。原因很简单：你没说的部分，它只能猜。
+传统项目管理提示词要么**只懂管代码**（写文稿、做视频时验证刹车全盲），要么**往核心里乱塞各行各业的死规矩变成大杂烩**。Crew v1.0 把底座与手艺彻底分开：
 
-Crew 把"猜"换成"问"和"查"，同时把大项目与小热修分开处理：
-
-- **先问清楚再动手。** 它先把你的一句话升级成真正要达到的结果（比如从"做个记账命令"升级到"每天 10 秒记一笔，月底一眼看清钱花在哪"），再按影响大小一个个问你，每题都附推荐答案。界面说不清楚的，先给你看几张样稿让你挑。
-- **不偷偷替你做主。** 做的过程中遇到计划外的情况，它会选稳妥的做法，并把"替你定了什么"摆出来给你看，不同意可以改。
-- **说做完要拿证据。** 改了代码必须跑过检查才能收工，存档前要你批准，关键里程碑有独立评审员挑错。交付时会告诉你：改了什么、哪里最可能出问题、怎么撤回。
-- **文档不会过期、也不会滚雪球。** 团队的计划、状态和代码地图跟着代码保持当前状态（单行超长或文档膨胀会被 `doc-check.mjs` 拦下），上一段的草稿用完就清掉，免得后面的人照着旧计划跑偏。
-- **大里程碑严谨、小热修极速（`stage: hotfix`）。** 验收微调、修 bug、改样式（≤ 5 个代码文件）直接走轻量热修通道：支持局部快测 `fastVerify` 先收尾、提交前补一次全量 `verify`、免写交付报告与多轮文档签核，3 行回执直接交活。
+- **内核零行业偏见，四原语通吃全品类**：在 `.team/guard.json` 用几行配置声明这个项目的核心产出是什么（`deliverables`，如 `manuscript/*.md`、`scenes/*`）、哪几件定稿锁死不许乱改（`protected`）、单文件超多少行报警（`maxLines`）、必须交哪类客观证据（`evidence`: 命令 / 真实关键帧画面 / 基线指标）。
+- **外挂手艺先验货，绝不盲信水货 Skill**：本机已装 Skill 只直接复用其工具命令；审美与好坏标准一律先做含水率安检，并以**解剖 1–2 个真标杆原件 + 一线退稿/差评外行死穴**为准，过滤掉空泛形容词后落入该项目专属的 `.team/craft.md`（≤ 40 行），实战胜出还可反哺升级本机旧 Skill，永远不把 `crew` 核心搞脏。
+- **首件小样锁味 + 异构换眼盲审**：带主观体验或大批量的活（长文、视频、界面）先交 1 个最小真件让你拍板锁味（写入 `protected`），后续批量推进只抓硬伤、不磨平灵气；终审优先换不同模型盲评。
+- **替人代办免拷问**：不搞连环弹窗问卷地狱；遇到答案在甲方/老板/亲友脑子里的事，直接给可复制发微信的 3–5 句大白话确认清单与零成本探路方案。
+- **大里程碑严谨，小热修极速（`stage: hotfix`）**：≤ 5 个文件的微调与修 Bug 支持局部快测 `fastVerify` 先收尾、提交前补一次全量 `verify`、免写交付报告，3 行回执直接交活。
 
 ## 安装
 
 1. DHS 左栏 → 插件 → 添加插件 → 本地目录，填这个文件夹的完整路径，按提示重启 DHS。
-2. 权限模式选"会询问"的那种。这样 AI 要存档时会弹窗问你。
+2. 权限模式选"会询问"的那种（AI 要提交存档时会弹窗问你）。
 
-装好后，插件页上只有一行干净的 `crew`（同时注册工作流 skill 和硬刹车，不往 DHS 左栏和会话顶栏塞任何额外面板）。
-
-<details>
-<summary>装不上，或装完不生效</summary>
-
-- 以前把 skill 拷进过 `%USERPROFILE%\.dsh\skills\crew` 的，删掉那份：同名时它会盖住插件带的这份。
-- 以前单独装过 `crew-guard` 或 `crew-center` 的，先在插件页移除再装，否则刹车会挂两遍。
-- 插件页提示找不到 `pnpm.mjs`：DHS 安装目录里的运行环境缺失，用官方安装包重装 DHS 即可。你的会话和配置在 `~/.dsh`，不受影响。
-- 要多人同时开工，需要打开"启用智能体团队协作"（输入框右下角的模型名 → 开关）。想让新会话默认打开，在 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml` 末尾加上下面几行（先备份；`maxTasks: 256` 是原来的值，要一起写）：
-
-  ```yaml
-  - id: agent-team
-    name: "@deepseek-ai/dsh-agent-team"
-    config:
-      maxTasks: 256
-      defaultEnabled: true
-  ```
-</details>
-
-## 怎么用
-
-1. 新建会话，说"用 crew 做 <你的项目>"，附上需求、材料，或代码所在的文件夹。
-2. 回答它的问题。同意推荐答案就回"是"。
-3. 它把需求整理成一张确认单。你看过没问题，就说"需求确认"。
-4. 大功能会在关键路口停下来等你：需求确认 → 方案 → 界面长什么样（有界面时）→ 每一段的验收 → 交付。
-5. 验收后改小问题或微调：直接说要修什么，Lead 会切入 `hotfix` 模式快速改完并给你三行回执。
-6. 隔天再来：直接说"用 crew 接着做 <文件夹>"。
-
-想马上让整个团队停下：在项目文件夹的 `.team` 里建一个名叫 `pause` 的空文件，所有 AI 立刻停手；删掉它就继续。
-
-## `.team/guard.json` 可选配置
+## `.team/guard.json` 微内核原语示例
 
 ```json
 {
-  "verify": "verify.ps1",
-  "fastVerify": "go test",
+  "verify": "node scripts/verify.mjs",
+  "fastVerify": "node scripts/verify.mjs --fast",
+  "deliverables": ["manuscript/*.md"],
+  "protected": ["manuscript/ch001.md"],
+  "maxLines": 800,
+  "evidence": ["command", "visual"],
   "size": "medium",
   "audience": "non-tech",
   "mapIgnore": ["web/mockups/"]
 }
 ```
 
-- `verify`：完整验证命令片段（必填）。
-- `fastVerify`：`stage: hotfix` 期间允许先跑的局部快测命令片段（`git commit` 前插件仍会要求补跑一次完整 `verify`）。
-- `audience`：默认 `"non-tech"`（拦截弹窗提问和回报偏离里的技术术语）；如果你自己就是开发者，设为 `"dev"` 即可放宽技术词限制。
-- `mapIgnore`：不需要写入 `.team/map.md` 代码地图的路径前缀数组（`_spike/`、`_inspect/` 已默认跳过）。
+- `verify`（必填）：完整验证命令片段；`fastVerify`（可选）：`hotfix` 轮次局部快测。
+- `deliverables`（可选）：非传统代码后缀的核心产出通配路径（改动同样触发收工前 `verify` 与 `.team/map.md` 对账；普通 `README.md` 仍免检）。
+- `protected`（可选）：用户已拍板锁死的首件样板或定稿路径，AI 擅改直接物理拦截。
+- `maxLines`（可选）：单文件体量膨胀预警线（新文件越线或存量老文件单轮继续堆超 30 行提醒拆分）。
+- `evidence`（可选）：`"command"` / `"visual"`（必交关键帧或真实画面核验记录）/ `"metric"`（必交基线对比数字）。
+- `audience`（可选）：默认 `"non-tech"`；开发者自用设 `"dev"` 放宽技术术语拦截。
+- `mapIgnore`（可选）：忽略进 `.team/map.md` 的目录前缀（`_spike/`、`_inspect/` 已默认跳过）。
 
-## 刹车：写进插件、AI 绕不过去的规矩
+## 硬刹车一览（只在带 `.team` 的项目生效）
 
-只在带 `.team` 文件夹的项目里生效，别的对话不受影响。
-
-| 刹车 | 什么时候 | 会发生什么 |
+| 刹车 | 触发时机 | 效果 |
 |---|---|---|
-| 存档要你批准 | AI 要 `git commit` / `git push` | 弹窗问你；同一轮重试不再重复弹。你本人在项目里建空文件 `.team/commit-authorized`，表示这一段整批同意（误建成同名文件夹不算）。 |
-| 不能伪造同意 | 任何时候 | AI 写上面那个文件会被拒绝；偷偷生成的会被删掉并拦下。 |
-| 收工前必须检查 | 每一轮结束 | 改了代码却没跑通检查（`hotfix` 下支持先跑 `fastVerify`，提交前核对全量 `verify`），会被拉回去先检查。纯 `.md` 文档改动（含 `apply_patch`）不误触发。 |
-| 状态不能过期 | 每一轮结束 | `.team/STATE.md` 改了却没同步 `AGENTS.local.md` 状态卡，或文件头格式不对，会被拉回去改。 |
-| 代码地图跟着代码走 | 成员交"完成"回报、每一轮结束 | 新建文件没进地图（支持目录行覆盖与 `mapIgnore`）、删掉的文件还留在地图里，回报发不出去，要先补上；`hotfix` 期间关闭已有文件软提醒，防追加历史流水。 |
-| 进入下一段前先清旧东西 | Lead 推进里程碑或进入交付 | 上一段的评审稿、演示稿没清，地图和代码对不上，就不能给新的一段派人（`hotfix` 进出不触发）。 |
-| 对话太长要换人 | 一段对话走到 60 步、120 步 | 提醒收尾；到 120 步要求换新成员接手，免得对话越拖越长、越来越贵。 |
-| 换里程碑提醒换会话 | 中/大项目推进里程碑 | 提醒开新会话接着做（`hotfix` 不触发）。 |
-| 改后复审 | 里程碑交付物在评审之后又改过 | 没人复审改过的地方，就不让展示交付物、不让标成交付（中英文交付报告本身豁免，避免文档死循环；`hotfix` 小修默认不锁，显式请了评审才锁）。 |
-| 成功标准逐条打勾 | 交付时 | 一次把所有成功标准全部打勾会被拦下，要每条对着证据打。 |
-| 提问与偏离大白话检查 | 弹窗提问、成员发回报 | 面向非技术用户时拦截文件名、路径、缩写、行话；`"audience": "dev"` 时自动放宽。 |
+| 提交审批与防伪造 | `git commit` / `git push` 或触碰授权文件 | 弹窗问你，或凭你本人建的空文件 `.team/commit-authorized` 放行（同名文件夹识别报错；AI 伪造当场删除拦截）。 |
+| 定稿物理锁（`protected`） | 写入或打补丁命中 `protected` | 当场拦截，防止后续成员篡改已拍板的首件样板或定稿章节。 |
+| 全品类收工验证（`deliverables`） | 改了代码或声明的核心产出未跑验证 | 收工前拉回先验证（`hotfix` 支持先跑 `fastVerify`，`git commit` 前强制核对全量 `verify`）。 |
+| 对口证据门禁（`evidence`） | 成员发送"完成"回报 | 开启 `visual` 缺画面/关键帧核验、开启 `metric` 缺基线对比数据时直接退回。 |
+| 单文件防膨胀（`maxLines`） | 产出文件越过体量红线堆砌 | 收工前提醒按职责拆分，防止长出几千行的巨石文件。 |
+| 资产地图与状态保鲜 | 新建/删除产出文件、修改 `STATE.md` | 地图漏行或超 260 字上限、`STATE.md` 未同步状态卡时拉回修正。 |
+| 改后复审与里程碑清理 | 评审后又改交付物、推进里程碑 | 未复核完拦下展示与交付（中英文交付报告本身豁免）；未清过程文件前禁派新成员。 |
+| 步数、逐条打勾与大白话检查 | 60/120 步、批量打勾、弹窗与偏离 | 防长对话失忆、防无证据全打勾、防向非技术用户甩黑话（`audience: "dev"` 自动放宽）。 |
 
-权限设成"从不询问"时没法弹窗：没有 `.team/commit-authorized` 空文件时存档会被直接拒绝。开工时 AI 会先告诉你这件事，请你选权限模式。
+## 开发与测试
 
-## 开发
+目录结构与测试说明见 [DEVELOPING.md](DEVELOPING.md)，运行 `npm test` 即可离线跑完全部测试套件。
 
-目录结构、依赖的 DHS 接口、测试，见 [DEVELOPING.md](DEVELOPING.md)。
-
-借鉴的方法（借思路，不照抄文本）：[garrytan/gstack](https://github.com/garrytan/gstack)（MIT）、[pbakaus/impeccable](https://github.com/pbakaus/impeccable)、[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)（MIT）、[Yun-BaiBai/plain-to-meta](https://github.com/Yun-BaiBai/plain-to-meta)（MIT），以及 Thariq 关于"先找出未知"的做法。
+借鉴的方法（借思路，不照抄文本）：[garrytan/gstack](https://github.com/garrytan/gstack)（MIT）、[pbakaus/impeccable](https://github.com/pbakaus/impeccable)、[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)（MIT）、[Yun-BaiBai/plain-to-meta](https://github.com/Yun-BaiBai/plain-to-meta)（MIT），以及 Felix Rieseberg 与 Thariq 的方法论实践。
 
 许可证：[MIT](LICENSE)。

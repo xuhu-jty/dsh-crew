@@ -1,8 +1,8 @@
 {
   "name": "crew",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "crew for DeepSeek Harness: the team-workflow skill (with fast hotfix lane) and hard brakes (commit approval, verify before stopping, state card, code map)",
+  "description": "crew for DeepSeek Harness: domain-agnostic microkernel workflow skill (with externalized craft cards & fast hotfix lane) and hard brakes",
   "type": "module",
   "main": "lib/guard.js",
   "exports": {

@@ -115,7 +115,7 @@ test('the code map must list every code file, drop deleted ones, skip _spike/map
   assert.match(out.stdout, /还没有代码地图/)
   fs.writeFileSync(path.join(root, '.team', 'map.md'), 'src/gone.js | 负责：旧 | 一起看：无 | 被依赖：无 | 别改错：无\n')
   out = run(root)
-  assert.match(out.stdout, /缺 1 个代码文件的行：src\/a\.js/)
+  assert.match(out.stdout, /缺 1 个产出文件的行：src\/a\.js/)
   assert.match(out.stdout, /指向已经不存在的文件，删掉：src\/gone\.js/)
   fs.writeFileSync(path.join(root, '.team', 'map.md'), `src/a.js | 负责：${'流水账'.repeat(95)} | 一起看：无 | 被依赖：无 | 别改错：无\n`)
   out = run(root)

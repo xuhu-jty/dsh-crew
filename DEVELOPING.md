@@ -1,24 +1,28 @@
-# 开发 crew
+# 开发 crew（v1.0 微内核）
 
-给改这个插件的人看。用户说明在 [README.md](README.md)，Lead 的工作方法在 [SKILL.md](SKILL.md)。
+给改这个插件的人看。用户说明在 [README.md](README.md)，Lead 手册在 [SKILL.md](SKILL.md)。
 
 ## 目录
 
 ```
-SKILL.md                    Lead 手册：铁律、按需定编制、找未知、上下文纪律、触发表、阶段
-reference/                  到触发点才读的细节：resume / hotfix / intake / planning /
-                            foundation / team-ops / gates / changes / docs-and-retro / blind-spots
-roles/*.md                  角色合同（只按流程职责）：勘察、方案评审、实现、评审
+SKILL.md                    Lead 微内核手册：6 条铁律、上下文纪律、触发表、阶段主线
+reference/                  按触发点读取的 6 份零行业耦合细则：
+                            intake.md（防圣旨、替人代办、Skill 含水率安检与 .team/craft.md）
+                            planning.md（全景方案、guard.json 四原语、尺子校准、首件锁味）
+                            team-ops.md（并发编制、worktree、交接协议、异构模型换眼）
+                            gates.md（三类证据门禁、保灵气分审、手艺反哺升级）
+                            hotfix.md（≤5 文件轻量热修四步闭环）
+                            lifecycle.md（开工接续、换会话、需求变更、活文档保鲜与复盘）
+roles/*.md                  四份纯流程合同：scout、critic、builder、reviewer
 templates/*.md              状态卡、STATE.md、PROJECT.md、任务卡、成员 brief、交接单、交付报告
-scripts/doc-check.mjs       文档检查（里程碑关卡与膨胀防线）；--confirm 记下需求确认指纹
-lib/guard.js                硬刹车与 skill 注册入口（纯 Host 插件，无前端面板）
+scripts/doc-check.mjs       文档与地图门禁检查（含 craft.md 长度与需求确认指纹 --confirm）
+lib/guard.js                微内核硬刹车与 skill 注册入口
+lib/freshness.js            通配路径匹配、deliverables/protected/maxLines/evidence 配置与地图对账
 lib/skill.js                注册 crew skill（资源目录 = 插件目录）
-lib/reports.js              成员交接回报解析（供偏离大白话检查使用）
-lib/state.js                STATE.md 文件头解析与大白话检查（刹车和文档检查共用）
-lib/freshness.js            代码地图对账（含目录行、mapIgnore、单行长度上限）与过程文件清理检查
+lib/reports.js              成员交接回报解析
+lib/state.js                STATE.md 文件头解析与大白话检查
 lib/requirements.js         PROJECT.md 需求五节指纹与升级行提取
-test/                       离线单测套件（不启动 DHS、不调模型）
-media/                      介绍视频与封面
+test/                       离线单测与刹车故障注入自检套件
 ```
 
 ## 测试
@@ -27,13 +31,4 @@ media/                      介绍视频与封面
 npm test
 ```
 
-全部离线：硬刹车（提交审批、同名目录防误判、授权防伪造、收工前验证与 `apply_patch` 文档豁免、`hotfix` 与 `fastVerify`、状态卡与文件头、步数提醒、代码地图目录覆盖与 `mapIgnore`、里程碑推进清理、中英文交付报告豁免与改后复审、从不询问提醒、逐条打勾、弹窗与偏离大白话检查及 `audience: "dev"` 开关）、需求指纹、成员回报解析、skill 注册、`doc-check.mjs`（含 `map.md` 单行膨胀与业务待定词防误杀）。
-
-## 依赖的 DHS 接口（0.2.2-rc.3）
-
-- 刹车：`tools/pre-execute`、`ctx.tools.guard`、`tools/execute`、`tools/post-execute`、`agent/pre-step`、`agent/turn-stopping`、`ctx.workingDirectory`、`approval`；派成员的工具名 `subagent` / `subagent_fork`。
-- skill：`ctx.skills.registerProvider`（资源目录 = 插件目录）。
-
-## 看真实用量
-
-DHS 把每段对话的用量存在 `~/.dsh/storages/session_projcache/sessions/<会话 id>.json` 的 `record.rows.tokenUsage.val.totals`（`uncachedInputTokens`、`cacheReadTokens`、`outputTokens`），`record.identity.cwd` 是项目目录。复盘编制时按项目目录汇总即可。
+全部离线执行，零外部依赖，不启动 DHS、不调模型。

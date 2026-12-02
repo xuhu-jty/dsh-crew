@@ -386,7 +386,7 @@ console.log('== 刹车 7：代码地图跟着代码走')
   const soft = makeHost()
   await soft.userSays()
   await soft.run('edit', { file_path: 'src/new.js', old_string: 'x', new_string: 'y' }, { body: () => fs.writeFileSync(path.join(src, 'new.js'), 'y') })
-  check('改了已有文件、没动地图 → 提醒确认那一行', () => assert.match(soft.tryStop() ?? '', /没动过代码地图/))
+  check('改了已有文件、没动地图 → 提醒确认那一行', () => assert.match(soft.tryStop() ?? '', /没动过(资产|代码)地图/))
   check('这条提醒每轮只一次', () => assert.equal(soft.tryStop(), null))
 }
 

@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// 文档检查：活文档里不应残留"待定"类标记、不应链接到不存在的文件，状态卡、STATE.md 与 PROJECT.md 不应过长。
+// 文档检查：活文档里不应残留"待定"类标记、不应链接到不存在的文件，状态卡、craft.md、STATE.md 与 PROJECT.md 不应过长。
 // 用法：node doc-check.mjs <项目路径>      退出码 0 = 没问题，1 = 有问题。
 //       node doc-check.mjs --milestone <项目路径>
-//         里程碑结束、交付时运行：另外要求 .team 里的过程文件已经清掉（只留 STATE.md、guard.json、map.md 等）。
-//       代码地图 .team/map.md 每次都对账：没进地图的代码文件、指向已删除文件的行、超过单行字数上限的行。
+//         里程碑结束、交付时运行：另外要求 .team 里的过程文件已经清掉（只留 STATE.md、guard.json、map.md、craft.md 等）。
+//       资产地图 .team/map.md 每次都对账：没进地图的产出文件、指向已删除文件的行、超过单行字数上限的行。
 //       node doc-check.mjs --confirm <项目路径>
-//         用户确认需求后运行：把 PROJECT.md 前五节（目的/用户与场景/成功标准/范围/假设）的指纹
-//         写进 .team/STATE.md 文件头的 confirmed 字段。之后这五节被改，文档检查会提示重新确认。
+//         用户确认需求后运行：把 PROJECT.md 前五节（目的/用户与场景/成功标准/范围/假设）的指纹写进 .team/STATE.md 文件头。
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDevAudience } from '../lib/guard.js'
@@ -40,8 +39,7 @@ if (confirmMode) {
   console.log(`已记下需求确认：${date} ${fingerprint}`)
   process.exit(0)
 }
-const LIMITS = { 'AGENTS.local.md': 40, '.team/STATE.md': 150, 'PROJECT.md': 350 }
-// 英文标记必须是独立的词；中文排除"保持待确认/状态为待核实"等正常业务状态描述，避免误杀。
+const LIMITS = { 'AGENTS.local.md': 40, '.team/craft.md': 40, '.team/STATE.md': 150, 'PROJECT.md': 350 }
 const MARKERS = /(?<!保持|设为|处于|状态为|状态是|仍为|转为|标为|显示为|置为)待(用户)?(拍板|确认|定|补|核实)|(?<![A-Za-z0-9_])(TODO|TBD|FIXME)(?![A-Za-z0-9_])/
 const SKIP_DIRS = new Set(['node_modules', '.git', '.team', 'target', 'dist', 'build', 'tools', 'vendor', '_spike', '_inspect'])
 
@@ -50,7 +48,9 @@ function liveDocs() {
   for (const name of ['AGENTS.local.md', 'PROJECT.md', 'PRODUCT.md', 'DESIGN.md', 'README.md', 'CHANGELOG.md']) {
     if (fs.existsSync(path.join(root, name))) files.push(name)
   }
-  if (fs.existsSync(path.join(root, '.team', 'STATE.md'))) files.push('.team/STATE.md')
+  for (const name of ['.team/STATE.md', '.team/craft.md']) {
+    if (fs.existsSync(path.join(root, name))) files.push(name)
+  }
   const walk = (dir) => {
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = path.join(dir, e.name)
@@ -101,7 +101,7 @@ if (fs.existsSync(path.join(root, '.team')) && !fs.existsSync(path.join(root, 'A
   problems.push('缺少状态卡 AGENTS.local.md（模板见 skill 的 templates/state-card.md）')
 }
 if (fs.existsSync(path.join(root, '.team'))) {
-  for (const p of scanMapProblems(root)) problems.push(`代码地图：${p}`)
+  for (const p of scanMapProblems(root)) problems.push(`资产地图：${p}`)
   if (milestoneMode) {
     const left = leftoverProcessFiles(root)
     if (left.length > 0) problems.push(`过程文件还没清：${left.join('、')}。${leftoverAdvice(root)}`)
