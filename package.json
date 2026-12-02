@@ -1,21 +1,20 @@
 {
   "name": "crew",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
-  "description": "crew for DeepSeek Harness: the team-workflow skill, hard brakes (commit approval, verify before stopping, state card), and the project views (waiting markers, projects page, tidy panel, pipeline)",
+  "description": "crew for DeepSeek Harness: the team-workflow skill (with fast hotfix lane) and hard brakes (commit approval, verify before stopping, state card, code map)",
   "type": "module",
-  "main": "lib/center.js",
+  "main": "lib/guard.js",
   "exports": {
-    ".": "./lib/center.js",
+    ".": "./lib/guard.js",
     "./guard": "./lib/guard.js",
-    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
-    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -26,7 +25,6 @@
     "scripts",
     "README.md",
     "DEVELOPING.md",
-    "DESIGN.md",
     "LICENSE"
   ],
   "scripts": {
@@ -36,18 +34,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-workspace",
-        "@deepseek-ai/dsh-api-workspace-controller"
-      ]
     }
   }
 }

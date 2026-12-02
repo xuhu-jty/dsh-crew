@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "crew",
-    "description": "Run a project with an AI team: the crew skill (workflow), hard brakes (commit approval, verify before stopping, state card), and the waiting markers, projects page, tidy panel and conversation pipeline."
+    "description": "Run a project to delivery with an AI team: the crew workflow skill (milestone and fast hotfix lanes) and hard brakes (commit approval, verify before stopping, state card, code map)."
   }
 }

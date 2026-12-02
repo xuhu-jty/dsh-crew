@@ -65,10 +65,11 @@ test('a project that was never confirmed passes; --confirm explains what is miss
   assert.match(result.stdout, /没有可确认的内容/)
 })
 
-test('STATE.md may say what is waiting for the user; other live docs may not', (t) => {
+test('STATE.md may say what is waiting for the user; other live docs catch real markers without false-positiving status phrases', (t) => {
   const root = project()
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.writeFileSync(path.join(root, '.team', 'STATE.md'), STATE + '\n## 等用户\n- README 改写待用户确认\n')
+  fs.writeFileSync(path.join(root, 'PROJECT.md'), PROJECT + '\n- 离屏准备失败时草稿保持待确认，状态为待核实\n')
   assert.equal(run(root).status, 0, run(root).stdout)
   fs.writeFileSync(path.join(root, 'README.md'), '# 小工具\n\n导出格式待确认\n')
   const result = run(root)
@@ -98,12 +99,17 @@ test('past intake, a project without a written upgrade is reported', (t) => {
   assert.equal(run(root).status, 0, run(root).stdout)
 })
 
-test('the code map must list every code file and drop lines for deleted ones', (t) => {
+test('the code map must list every code file, drop deleted ones, skip _spike/mapIgnore, and cap single-line bloat', (t) => {
   const root = project()
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.mkdirSync(path.join(root, 'src'))
+  fs.mkdirSync(path.join(root, '_spike'))
+  fs.mkdirSync(path.join(root, 'mockups'))
   fs.writeFileSync(path.join(root, 'src', 'a.js'), 'x')
   fs.writeFileSync(path.join(root, 'src', 'a.test.js'), 'x')
+  fs.writeFileSync(path.join(root, '_spike', 'probe.py'), 'x')
+  fs.writeFileSync(path.join(root, 'mockups', 'demo.html'), 'x')
+  fs.writeFileSync(path.join(root, '.team', 'guard.json'), JSON.stringify({ mapIgnore: ['mockups/'] }))
   let out = run(root)
   assert.equal(out.status, 1)
   assert.match(out.stdout, /还没有代码地图/)
@@ -111,7 +117,19 @@ test('the code map must list every code file and drop lines for deleted ones', (
   out = run(root)
   assert.match(out.stdout, /缺 1 个代码文件的行：src\/a\.js/)
   assert.match(out.stdout, /指向已经不存在的文件，删掉：src\/gone\.js/)
+  fs.writeFileSync(path.join(root, '.team', 'map.md'), `src/a.js | 负责：${'流水账'.repeat(95)} | 一起看：无 | 被依赖：无 | 别改错：无\n`)
+  out = run(root)
+  assert.equal(out.status, 1)
+  assert.match(out.stdout, /超过 260 字上限/)
   fs.writeFileSync(path.join(root, '.team', 'map.md'), '| src/a.js | 负责：记账 | 一起看：无 | 被依赖：无 | 别改错：无 |\n')
+  assert.equal(run(root).status, 0, run(root).stdout)
+})
+
+test('stage: hotfix does not fail when PROJECT.md has no upgrade section', (t) => {
+  const root = project()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(root, '.team', 'STATE.md'), STATE.replace('stage: build', 'stage: hotfix'))
+  fs.writeFileSync(path.join(root, 'PROJECT.md'), PROJECT.replace(/## 升级\n\n[^\n]*\n\n/, ''))
   assert.equal(run(root).status, 0, run(root).stdout)
 })
 

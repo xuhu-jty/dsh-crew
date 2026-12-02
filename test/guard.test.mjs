@@ -62,6 +62,13 @@ check('非 crew 项目不干预', () => passes(decideCommit('bash', { command: '
 fs.writeFileSync(auth, '')
 check('用户已整批授权 → 直接放行', () => passes(decideCommit('bash', { command: 'git commit -m x' }, teamProj, 'never')))
 fs.rmSync(auth)
+fs.mkdirSync(auth)
+check('同名文件夹 .team/commit-authorized 不算授权，并明确说明原因', () => {
+  const r = decideCommit('bash', { command: 'git commit -m x' }, teamProj, 'never')
+  kindIs(r, 'deny')
+  assert.match(r.reason, /同名文件夹/)
+})
+fs.rmSync(auth, { recursive: true, force: true })
 
 console.log('== 刹车 2：授权文件写入保护（纯函数）')
 check('write 授权文件 → 拒绝', () => denies(decideGuard('write', { file_path: '.team/commit-authorized', content: '' }, teamProj)))
@@ -199,7 +206,10 @@ fs.writeFileSync(cardPath(teamProj), '# 状态卡')
   check('改代码后 verify 通过 → 可以收工', () => assert.equal(host.tryStop(), null))
   await host.run('write', { file_path: 'docs/guide.md', content: 'x' })
   await host.run('write', { file_path: '.team/reviews/r1.md', content: 'x' })
-  check('之后只改文档和 .team → 不要求重跑', () => assert.equal(host.tryStop(), null))
+  await host.run('apply_patch', { patch: '*** Begin Patch\n*** Update File: PROJECT.md\n@@\n-a\n+b\n*** End Patch' })
+  check('之后只改文档和 .team（含 apply_patch）→ 不要求重跑', () => assert.equal(host.tryStop(), null))
+  await host.run('apply_patch', { patch: '*** Begin Patch\n*** Update File: src/a.js\n@@\n-x\n+y\n*** End Patch' })
+  check('apply_patch 改了代码文件 → 要求跑 verify', () => assert.match(host.tryStop() ?? '', /verify\.ps1/))
 }
 {
   const host = makeHost()
@@ -421,8 +431,10 @@ console.log('== 刹车 9：改后复审（11-20 小说项目：改稿后没复�
     assert.equal(isReviewRequest('subagent', { name: 'builder-api' }), false)
     assert.equal(isReviewRequest('send_message', { agent: 'lead', message: '[任务 t] 完成' }), false)
   })
-  check('过程文件、状态卡、PROJECT.md、交付报告不算交付物', () => {
-    for (const f of ['.team/STATE.md', 'AGENTS.local.md', 'PROJECT.md', 'docs/delivery.md']) assert.deepEqual(deliverablesTouched('write', { file_path: f }, teamProj), [], f)
+  check('过程文件、状态卡、PROJECT.md、中英文交付报告/验收报告不算交付物', () => {
+    for (const f of ['.team/STATE.md', 'AGENTS.local.md', 'PROJECT.md', 'docs/delivery.md', 'docs/交付报告-M10.md', 'docs/验收报告.md']) {
+      assert.deepEqual(deliverablesTouched('write', { file_path: f }, teamProj), [], f)
+    }
     assert.deepEqual(deliverablesTouched('write', chapter, teamProj), [teamProj])
   })
 
@@ -518,6 +530,70 @@ console.log('== 刹车 12：弹窗提问要让不懂行的人看得懂（11-30 �
   check('罗马数字题号、方向 A/B → 放行', () => passes(decideGuard('ask_user_question', ask('第 IV 大题要不要讲？还是只讲方向 A？', plainOpts), teamProj)))
   check('要用户照着建的文件名放进「」→ 放行', () => passes(decideGuard('ask_user_question', ask('要不要你自己建一个空文件「.team/commit-authorized」？', plainOpts), teamProj)))
   check('别的工具不查', () => passes(decideGuard('write', { file_path: 'README.md', content: 'FastAPI sidecar' }, teamProj)))
+}
+
+console.log('== 轻量热修通道（stage: hotfix + fastVerify + 目录覆盖）')
+{
+  const mapFile = path.join(teamProj, '.team', 'map.md')
+  const mockDir = path.join(teamProj, 'mockups')
+  const srcDir = path.join(teamProj, 'src')
+  fs.mkdirSync(mockDir, { recursive: true })
+  fs.mkdirSync(srcDir, { recursive: true })
+  fs.writeFileSync(path.join(teamProj, '.team', 'guard.json'), JSON.stringify({
+    verify: 'verify.ps1',
+    fastVerify: 'go test ./internal/send',
+    size: 'large',
+  }))
+  fs.writeFileSync(statePath(teamProj), '---\nstage: hotfix\nmilestone: M10\nupdated: 2026-12-02T20:00+08:00\nwaiting: []\n---\n')
+  fs.writeFileSync(cardPath(teamProj), '# 状态卡 hotfix')
+  fs.writeFileSync(mapFile, [
+    'mockups/ | 负责：静态样稿目录 | 一起看：无 | 被依赖：无 | 别改错：无',
+    'src/send.go | 负责：发送 | 一起看：无 | 被依赖：无 | 别改错：无',
+  ].join('\n') + '\n')
+  fs.writeFileSync(path.join(srcDir, 'send.go'), 'package send')
+
+  const host = makeHost()
+  await host.userSays()
+  await host.run('write', { file_path: 'mockups/v2.html', content: 'x' }, { body: () => fs.writeFileSync(path.join(mockDir, 'v2.html'), 'x') })
+  const done = { agent: 'lead', message: '[任务 task-1] 完成\n结果：样稿改好了\n偏离：无' }
+  const rDir = await host.run('send_message', done)
+  check('地图目录行覆盖新建文件 → 完成回报放行', () => assert.equal(rDir.stage, 'post'))
+
+  await host.run('edit', { file_path: 'src/send.go', old_string: 'a', new_string: 'b' }, { body: () => fs.writeFileSync(path.join(srcDir, 'send.go'), 'package send // v2') })
+  check('hotfix 改代码没跑验证 → 提示可跑 fastVerify 或完整 verify', () => assert.match(host.tryStop() ?? '', /go test \.\/internal\/send/))
+  await host.run('pwsh', { command: 'go test ./internal/send/...' })
+  check('hotfix 跑通 fastVerify → 可以先收尾，且不弹 mapSoft 软提醒', () => assert.equal(host.tryStop(), null))
+
+  const c1 = await host.run('pwsh', { command: 'git commit -m "fix: ocr scale"' })
+  check('只跑了 fastVerify 就想 git commit → 拦下要求补跑完整 verify', () => {
+    assert.equal(c1.stage, 'pre')
+    kindIs(c1.decision, 'deny')
+    assert.match(c1.decision.reason, /verify\.ps1/)
+  })
+  await host.run('pwsh', { command: '.\\verify.ps1' })
+  const c2 = await host.run('pwsh', { command: 'git commit -m "fix: ocr scale"' })
+  check('补跑完整 verify 后 git commit → 正常走审批放行', () => assert.equal(c2.stage, 'post'))
+
+  const pHot = await host.run('present', { files: [] })
+  check('hotfix 小修未显式派评审 → 不自动锁死展示', () => assert.equal(pHot.stage, 'post'))
+  await host.run('write', { file_path: '.team/STATE.md', content: 'x' }, { body: () => {
+    fs.writeFileSync(statePath(teamProj), '---\nstage: delivered\nmilestone: M10\nupdated: 2026-12-02T20:10+08:00\nwaiting: []\n---\n')
+    fs.writeFileSync(cardPath(teamProj), '# 状态卡 delivered')
+  } })
+  check('hotfix 收尾切回 delivered → 不触发里程碑清理和复审空转', () => assert.equal(host.tryStop(), null))
+
+  // 超范围提醒（> 5 个代码文件）
+  fs.writeFileSync(statePath(teamProj), '---\nstage: hotfix\nmilestone: M10\nupdated: 2026-12-02T20:20+08:00\nwaiting: []\n---\n')
+  const big = makeHost()
+  await big.userSays()
+  for (let i = 1; i <= 6; i++) {
+    const f = `src/f${i}.go`
+    fs.writeFileSync(path.join(teamProj, f), 'package src')
+    fs.appendFileSync(mapFile, `${f} | 负责：模块 ${i} | 一起看：无 | 被依赖：无 | 别改错：无\n`)
+    await big.run('edit', { file_path: f, old_string: 'a', new_string: 'b' })
+  }
+  await big.run('pwsh', { command: 'go test ./internal/send' })
+  check('hotfix 一轮改超过 5 个代码文件 → 提醒升级回 build', () => assert.match(big.tryStop() ?? '', /超过 5 个上限/))
 }
 
 fs.rmSync(tmp, { recursive: true, force: true })

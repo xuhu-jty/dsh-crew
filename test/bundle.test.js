@@ -1,6 +1,6 @@
 /**
- * One package, two rows: `crew` (views + reports projection, the only client row) and
- * `crew/guard` (brakes + skill, a subpath row that loads no client half).
+ * Host-only package contract: one MIT package, no client half, one Cordis row (`crew-guard`)
+ * that registers both hard brakes and the crew skill.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -9,18 +9,21 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dirname, '..')
-const read = path => readFileSync(join(ROOT, path), 'utf8')
+const read = p => readFileSync(join(ROOT, p), 'utf8')
 const pkg = JSON.parse(read('package.json'))
 
-test('package manifest: one MIT package with a client half and two entry modules', () => {
+test('package manifest: host-only MIT package with no client half', () => {
   assert.equal(pkg.name, 'crew')
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.type, 'module')
-  assert.equal(pkg.exports['.'], './lib/center.js')
+  assert.equal(pkg.main, 'lib/guard.js')
+  assert.equal(pkg.exports['.'], './lib/guard.js')
   assert.equal(pkg.exports['./guard'], './lib/guard.js')
-  assert.equal(pkg.exports['./client'], './client.js')
+  assert.equal(pkg.exports['./client'], undefined, 'client half removed')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
-  assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(pkg.dsh.client, undefined, 'no web client bundle')
+  assert.equal(existsSync(join(ROOT, 'client.js')), false)
+  assert.equal(existsSync(join(ROOT, 'lib', 'center.js')), false)
   assert.deepEqual(pkg.dependencies ?? {}, {})
   assert.deepEqual(pkg.devDependencies ?? {}, {})
   assert.match(read('LICENSE'), /MIT License/)
@@ -36,23 +39,16 @@ test('every published file exists, including the skill resources', () => {
   }
 })
 
-test('patch inserts the two rows, each with only the services it uses', () => {
+test('patch inserts a single host-only row with only the services it uses', () => {
   const patch = read('cordis.patch.yml')
-  assert.match(patch, /id: crew\n\s+name: 'crew'\n\s+inject: \[sessionProjections\]/u)
-  assert.match(patch, /id: crew-guard\n\s+name: 'crew\/guard'\n\s+inject: \[tools, workingDirectory\]/u)
-  assert.equal((patch.match(/^\s+- id:/gmu) ?? []).length, 2)
+  assert.match(patch, /id: crew-guard\r?\n\s+name: 'crew'\r?\n\s+inject: \[tools, workingDirectory\]/u)
+  assert.equal((patch.match(/^\s+- id:/gmu) ?? []).length, 1)
 })
 
 test('host modules import no DSH package', () => {
-  for (const file of ['lib/center.js', 'lib/guard.js', 'lib/skill.js', 'lib/reports.js', 'lib/state.js']) {
+  for (const file of ['lib/guard.js', 'lib/skill.js', 'lib/reports.js', 'lib/state.js', 'lib/freshness.js', 'lib/requirements.js']) {
     assert.equal(/^import .*['"]@deepseek-ai/mu.test(read(file)), false, file)
   }
-})
-
-test('client half is hand-written lazy-CJS registered under the package name', () => {
-  const source = read('client.js')
-  assert.match(source, /window\.__ModuleLoader__\.load\(\{\s*\n\s*id: 'crew',/u)
-  assert.equal(/require\(['"](?!react)/u.test(source), false, 'only react comes from the module table')
 })
 
 test('plugin page metadata and icon', () => {

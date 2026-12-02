@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// 文档检查：活文档里不应残留"待定"类标记、不应链接到不存在的文件，状态卡和 STATE.md 不应过长。
+// 文档检查：活文档里不应残留"待定"类标记、不应链接到不存在的文件，状态卡、STATE.md 与 PROJECT.md 不应过长。
 // 用法：node doc-check.mjs <项目路径>      退出码 0 = 没问题，1 = 有问题。
 //       node doc-check.mjs --milestone <项目路径>
 //         里程碑结束、交付时运行：另外要求 .team 里的过程文件已经清掉（只留 STATE.md、guard.json、map.md 等）。
-//       代码地图 .team/map.md 每次都对账：没进地图的代码文件、指向已删除文件的行。
+//       代码地图 .team/map.md 每次都对账：没进地图的代码文件、指向已删除文件的行、超过单行字数上限的行。
 //       node doc-check.mjs --confirm <项目路径>
 //         用户确认需求后运行：把 PROJECT.md 前五节（目的/用户与场景/成功标准/范围/假设）的指纹
-//         写进 .team/STATE.md 文件头的 confirmed 字段。之后这五节被改，界面和文档检查都会提示重新确认。
+//         写进 .team/STATE.md 文件头的 confirmed 字段。之后这五节被改，文档检查会提示重新确认。
 import fs from 'node:fs'
 import path from 'node:path'
+import { isDevAudience } from '../lib/guard.js'
 import { requirementsFingerprint, upgradeLine } from '../lib/requirements.js'
 import { checkStateHeader, parseStateHeader } from '../lib/state.js'
 import { leftoverAdvice, leftoverProcessFiles, scanMapProblems } from '../lib/freshness.js'
@@ -39,10 +40,10 @@ if (confirmMode) {
   console.log(`已记下需求确认：${date} ${fingerprint}`)
   process.exit(0)
 }
-const LIMITS = { 'AGENTS.local.md': 40, '.team/STATE.md': 150 }
-// 英文标记必须是独立的词：TODO_FILE、todos.json 这类标识符不算。
-const MARKERS = /待(用户)?(拍板|确认|定|补|核实)|(?<![A-Za-z0-9_])(TODO|TBD|FIXME)(?![A-Za-z0-9_])/
-const SKIP_DIRS = new Set(['node_modules', '.git', '.team', 'target', 'dist', 'build', 'tools', 'vendor'])
+const LIMITS = { 'AGENTS.local.md': 40, '.team/STATE.md': 150, 'PROJECT.md': 350 }
+// 英文标记必须是独立的词；中文排除"保持待确认/状态为待核实"等正常业务状态描述，避免误杀。
+const MARKERS = /(?<!保持|设为|处于|状态为|状态是|仍为|转为|标为|显示为|置为)待(用户)?(拍板|确认|定|补|核实)|(?<![A-Za-z0-9_])(TODO|TBD|FIXME)(?![A-Za-z0-9_])/
+const SKIP_DIRS = new Set(['node_modules', '.git', '.team', 'target', 'dist', 'build', 'tools', 'vendor', '_spike', '_inspect'])
 
 function liveDocs() {
   const files = []
@@ -68,8 +69,6 @@ for (const rel of liveDocs()) {
   lines.forEach((line, i) => {
     if (/^\s*```/.test(line)) inFence = !inFence
     if (inFence) return
-    // CHANGELOG（历史条目）和 STATE.md（专门记"等用户的事"，文件头另有检查）允许出现这些词，只查链接。
-    // 实测 11-17：Lead 在 STATE.md 写"待用户确认"，把文档成员的收尾检查卡住了。
     if (rel !== 'CHANGELOG.md' && rel !== '.team/STATE.md' && MARKERS.test(line)) problems.push(`${rel}:${i + 1} 残留待定标记：${line.trim().slice(0, 80)}`)
     for (const m of line.matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)) {
       const target = m[1]
@@ -83,20 +82,18 @@ for (const rel of liveDocs()) {
 }
 if (fs.existsSync(statePath)) {
   const stateText = fs.readFileSync(statePath, 'utf8')
-  for (const p of checkStateHeader(stateText)) problems.push(`.team/STATE.md 文件头：${p}`)
-  // 从没确认过的老项目不报（接续时由 Lead 问用户）；确认过、之后又改了才报。
-  const confirmed = parseStateHeader(stateText).confirmed
+  for (const p of checkStateHeader(stateText, { allowJargon: isDevAudience(root) })) problems.push(`.team/STATE.md 文件头：${p}`)
+  const parsed = parseStateHeader(stateText)
+  const confirmed = parsed.confirmed
   if (confirmed && fs.existsSync(projectPath) && requirementsFingerprint(fs.readFileSync(projectPath, 'utf8')) !== confirmed.fingerprint) {
     problems.push(`PROJECT.md 的需求（目的/用户与场景/成功标准/范围/假设）在 ${confirmed.date} 确认之后改过：给用户看改了什么，用户确认后运行 doc-check.mjs --confirm`)
   }
-  // 界面用成功标准的勾选当进度；交付了却一条没勾，用户看到的是"0/10"（11-17 实测）。
-  const stage = parseStateHeader(stateText).stage
+  const stage = parsed.stage
   if ((stage === 'deliver' || stage === 'delivered') && fs.existsSync(projectPath)) {
     const open = fs.readFileSync(projectPath, 'utf8').split(/\r?\n/).filter(line => /^\s*[-*]\s+\[ \]/.test(line)).length
     if (open > 0) problems.push(`PROJECT.md 还有 ${open} 条成功标准没打勾：做到并有证据的只把 [ ] 改成 [x]（不要在后面加说明，那会被当成改需求）；做不到的留着，并在交付报告里写原因`)
   }
-  // 升级是每个项目都要做的（reference/intake.md §0）；实测 11-17 两个项目一个只写了过程文件、一个没写。
-  if (stage && stage !== 'intake' && fs.existsSync(projectPath) && !upgradeLine(fs.readFileSync(projectPath, 'utf8'))) {
+  if (stage && stage !== 'intake' && stage !== 'hotfix' && fs.existsSync(projectPath) && !upgradeLine(fs.readFileSync(projectPath, 'utf8'))) {
     problems.push('PROJECT.md 缺少写好的「升级」一节：把用户原话升级成"从……到……"一行，再写推的方向（reference/intake.md §0），给用户看过')
   }
 }

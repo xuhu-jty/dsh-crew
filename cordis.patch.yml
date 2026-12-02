@@ -1,11 +1,5 @@
-# crew: two rows, each with its own switch on the DHS Plugins page.
-# - crew        views (client half) + the read-only crewReports projection
-# - crew/guard  hard brakes + the crew skill. A subpath row loads no client half,
-#               so turning the views off leaves the brakes and the skill working.
+# crew: host-only plugin providing hard brakes and the crew skill (no UI views).
 - insert:
-    - id: crew
-      name: 'crew'
-      inject: [sessionProjections]
     - id: crew-guard
-      name: 'crew/guard'
+      name: 'crew'
       inject: [tools, workingDirectory]
