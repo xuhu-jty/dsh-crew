@@ -156,23 +156,47 @@ test('fault injection 4: visual and metric evidence gates reject blind completio
   assert.equal(blindReport.stage, 'guard')
   assert.match(blindReport.reason, /视觉证据门禁/)
 
+  // 假路径或写"未验证"借口同样拦截
+  const fakeImgReport = await sb.run('send_message', {
+    agent: 'lead',
+    message: '[任务 task-1] 完成\n结果：片头做好了\n交付：scenes/intro.html\n检查：已看 .team/qa/missing.png\n偏离：无\n未验证：待会儿看',
+  })
+  assert.equal(fakeImgReport.stage, 'guard')
+  assert.match(fakeImgReport.reason, /不存在或为空/)
+
+  fs.mkdirSync(path.join(sb.dir, '.team', 'qa'), { recursive: true })
+  const shotAbs = path.join(sb.dir, '.team', 'qa', 'intro-f1.png')
+  fs.writeFileSync(shotAbs, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  // 过期旧截图（早于本次交付物修改时间 10 秒）→ 拦截
+  const oldSec = (Date.now() - 10000) / 1000
+  fs.utimesSync(shotAbs, oldSec, oldSec)
+  const staleReport = await sb.run('send_message', {
+    agent: 'lead',
+    message: '[任务 task-1] 完成\n结果：片头做好了\n交付：scenes/intro.html\n检查：已抽 .team/qa/intro-f1.png\n偏离：无\n未验证：无',
+  })
+  assert.equal(staleReport.stage, 'guard')
+  assert.match(staleReport.reason, /过期旧图/)
+
+  // 刷新为最新截图 → 放行
+  const nowSec = Date.now() / 1000
+  fs.utimesSync(shotAbs, nowSec, nowSec)
   const verifiedReport = await sb.run('send_message', {
     agent: 'lead',
     message: '[任务 task-1] 完成\n结果：片头做好了\n交付：scenes/intro.html\n检查：npm run build → exit 0；已抽关键帧 .team/qa/intro-f1.png 核对字幕无遮挡\n偏离：无\n未验证：无',
   })
   assert.equal(verifiedReport.stage, 'post')
 
-  // metric 证据门禁
+  // metric 证据门禁（孤立箭头 exit 0 不得误判通过）
   fs.writeFileSync(path.join(sb.dir, '.team', 'guard.json'), JSON.stringify({
     deliverables: ['scenes/*.html'],
     evidence: ['metric'],
   }))
   const noMetric = await sb.run('send_message', {
     agent: 'lead',
-    message: '[任务 task-1] 完成\n结果：策略改好了\n检查：python scripts/verify.py 通过\n偏离：无\n未验证：无',
+    message: '[任务 task-1] 完成\n结果：策略改好了\n检查：python scripts/verify.py -> exit 0\n偏离：无\n未验证：无',
   })
   assert.equal(noMetric.stage, 'guard')
-  assert.match(noMetric.reason, /指标证据门禁/)
+  assert.match(noMetric.reason, /量化对比门禁/)
 
   const withMetric = await sb.run('send_message', {
     agent: 'lead',
@@ -209,4 +233,86 @@ test('fault injection 5: .team/craft.md is kept across milestones, capped at 40 
   }
   const totalChars = docFiles.reduce((sum, f) => sum + fs.readFileSync(f, 'utf8').length, 0)
   assert.ok(totalChars < V09_CHAR_BASELINE, `expected totalChars (${totalChars}) < v0.9 baseline (${V09_CHAR_BASELINE})`)
+})
+
+test('fault injection 6: shell tamper rollback on protected files, backslash patch guard, and fastVerify anti-spoofing', async (t) => {
+  const sb = makeSandbox()
+  t.after(() => fs.rmSync(sb.dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(sb.dir, 'scenes'), { recursive: true })
+  const hookAbs = path.join(sb.dir, 'scenes', 'hook.html')
+  fs.writeFileSync(hookAbs, '<h1>Golden V2</h1>\n')
+  fs.writeFileSync(path.join(sb.dir, '.team', 'guard.json'), JSON.stringify({
+    verify: 'node scripts/verify.mjs',
+    fastVerify: 'node scripts/verify.mjs --fast',
+    deliverables: ['scenes/*.html'],
+    protected: ['scenes/hook.html'],
+  }))
+  fs.writeFileSync(path.join(sb.dir, '.team', 'map.md'), 'scenes/ | 负责：场景 | 一起看：无 | 被依赖：无 | 别改错：无\n')
+
+  // Windows 反斜杠 apply_patch 改受保护文件 → 事前拒绝
+  assert.match(decideGuard('apply_patch', { patch: '*** Update File: scenes\\hook.html\n@@\n-a\n+b' }, sb.dir) ?? '', /定稿保护/)
+
+  // 用 bash/pwsh 偷偷覆写受保护文件 → 事后自动回滚原字节并阻断
+  await sb.userSays()
+  await sb.run('bash', { command: 'echo hacked > scenes/hook.html' }, {
+    body: () => fs.writeFileSync(hookAbs, 'HACKED'),
+  })
+  assert.equal(fs.readFileSync(hookAbs, 'utf8'), '<h1>Golden V2</h1>\n')
+
+  // 正常阶段跑 --fast 或 echo 假命令 → 不能冒充全量 verify
+  await sb.userSays()
+  await sb.run('write', { file_path: 'scenes/s2.html', content: '<p>2</p>' }, {
+    body: () => fs.writeFileSync(path.join(sb.dir, 'scenes', 's2.html'), '<p>2</p>'),
+  })
+  await sb.run('bash', { command: 'node scripts/verify.mjs --fast' })
+  await sb.run('bash', { command: 'echo "node scripts/verify.mjs"' })
+  assert.match(sb.tryStop() ?? '', /还没有跑通验证命令/)
+
+  // 真正跑全量命令后放行（不过滤首件未审时，先测 dirty 已清空）
+  await sb.run('bash', { command: 'node scripts/verify.mjs' })
+  assert.equal(sb.tryStop(), null)
+})
+
+test('fault injection 7: doc-check blocks hallucinated benchmarks, fake skill files, and verification theater', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-antislop-'))
+  const fakeSkill = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-skill-'))
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(fakeSkill, { recursive: true, force: true })
+  })
+  fs.mkdirSync(path.join(dir, '.team'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true })
+  fs.writeFileSync(path.join(fakeSkill, 'real-rule.md'), '# rule\n')
+  fs.writeFileSync(path.join(dir, 'AGENTS.local.md'), '# 状态卡\n')
+  fs.writeFileSync(path.join(dir, '.team', 'STATE.md'), '---\nstage: build\nmilestone: M1\nupdated: 2026-12-03T01:00+08:00\nwaiting: []\n---\n')
+  fs.writeFileSync(path.join(dir, 'PROJECT.md'), '# P\n\n## 目的\n\n做短片。\n\n## 升级\n\n从"做短片"到"真画面快节奏短片"。\n\n## 成功标准\n\n- [ ] 完成\n')
+  fs.writeFileSync(path.join(dir, 'scenes', 'hook.html'), '<div>v2</div>\n')
+  fs.writeFileSync(path.join(dir, 'scripts', 'verify.mjs'), 'import fs from "node:fs"; const s = fs.readFileSync("scenes/hook.html", "utf8"); if (!s) process.exit(1);\n')
+  fs.writeFileSync(path.join(dir, '.team', 'guard.json'), JSON.stringify({ verify: 'node scripts/verify.mjs' }))
+  fs.writeFileSync(path.join(dir, '.team', 'map.md'), [
+    'scenes/hook.html | 负责：首段 | 一起看：无 | 被依赖：无 | 别改错：无',
+    'scripts/verify.mjs | 负责：验证 | 一起看：无 | 被依赖：无 | 别改错：无',
+  ].join('\n'))
+  fs.writeFileSync(path.join(dir, '.team', 'craft.md'), [
+    '# 项目手艺卡',
+    `- 复用工具与真源：挂载 \`${fakeSkill}\`（屏蔽 \`ghost-nonexistent.md\`）`,
+    '- 活标尺（附实查出处）：对标「某虚构爆款投流短片」 · 前 3 秒切镜',
+  ].join('\n'))
+
+  const bad = spawnSync(process.execPath, [DOC_CHECK, dir], { encoding: 'utf8' })
+  assert.equal(bad.status, 1)
+  assert.match(bad.stdout, /引用了不存在的文件「ghost-nonexistent\.md」/)
+  assert.match(bad.stdout, /假对标幻觉拦截/)
+  assert.match(bad.stdout, /疑似剧场式假验证/)
+
+  // 换成真实存在的路径 + 真实进程执行后全绿通过
+  fs.writeFileSync(path.join(dir, 'scripts', 'verify.mjs'), 'import { spawnSync } from "node:child_process"; spawnSync(process.execPath, ["-e", "process.exit(0)"]);\n')
+  fs.writeFileSync(path.join(dir, '.team', 'craft.md'), [
+    '# 项目手艺卡',
+    `- 复用工具与真源：挂载 \`${fakeSkill}\`（参考 \`real-rule.md\`）`,
+    '- 活标尺（附实查出处）：无外部原件（依据：`scenes/hook.html`） · 真实运行抽帧',
+  ].join('\n'))
+  const good = spawnSync(process.execPath, [DOC_CHECK, dir], { encoding: 'utf8' })
+  assert.equal(good.status, 0, good.stdout)
 })

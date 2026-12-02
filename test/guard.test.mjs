@@ -420,7 +420,8 @@ console.log('== 刹车 9：改后复审（11-20 小说项目：改稿后没复�
   fs.writeFileSync(statePath(teamProj), header('build'))
   fs.mkdirSync(path.join(teamProj, 'manuscript'), { recursive: true })
   const chapter = { file_path: 'manuscript/ch001.md', content: '正文' }
-  const report = { agent: 'lead', message: '[任务 review-chapters] 完成\n结果：要改 5 条\n偏离：无' }
+  const rejectReport = { agent: 'lead', message: '[任务 review-chapters] 完成\n结果：要改 5 条\n结论：打回重做\n偏离：无' }
+  const report = { agent: 'lead', message: '[任务 review-chapters] 完成\n结果：全部核对通过\n结论：可以交\n偏离：无' }
   const toDeliver = { file_path: '.team/STATE.md', content: 'x' }
   const deliverBody = () => { fs.writeFileSync(statePath(teamProj), header('deliver')); fs.writeFileSync(cardPath(teamProj), `# 卡 ${Math.random()}`) }
 
@@ -445,14 +446,17 @@ console.log('== 刹车 9：改后复审（11-20 小说项目：改稿后没复�
   const p0 = await lead.run('present', { files: [{ path: 'manuscript/ch001.md' }] })
   check('写完从没评审过 → 不能展示交付物', () => { assert.equal(p0.stage, 'guard'); assert.match(p0.reason, /还没有人复审/) })
   await lead.run('subagent', { name: 'review-chapters' })
+  await lead.run('send_message', rejectReport, { as: reviewer })
+  const pReject = await lead.run('present', { files: [] })
+  check('评审结论为打回重做 → 绝不解锁展示', () => assert.equal(pReject.stage, 'guard'))
   await lead.run('send_message', report, { as: reviewer })
   const p1 = await lead.run('present', { files: [] })
-  check('评审回报回来、之后没改 → 可以展示', () => assert.equal(p1.stage, 'post'))
+  check('评审明确给"可以交"、之后没改 → 可以展示', () => assert.equal(p1.stage, 'post'))
   await lead.run('write', chapter)
   const p2 = await lead.run('present', { files: [] })
-  check('按评审意见改了正文 → 又拦下', () => { assert.equal(p2.stage, 'guard'); assert.match(p2.reason, /send_message 给原来的评审员/) })
+  check('按评审意见改了正文 → 又拦下', () => { assert.equal(p2.stage, 'guard'); assert.match(p2.reason, /独立评审/) })
   await lead.run('write', toDeliver, { body: deliverBody })
-  check('改完直接把阶段推到交付 → 收工前拉回来', () => assert.match(lead.tryStop() ?? '', /还没有人复审/))
+  check('改完直接把阶段推到交付 → 收工前拉回来', () => assert.match(lead.tryStop() ?? '', /独立评审/))
   await lead.run('send_message', { agent: 'review-chapters', message: '请定向复核 R1–R5' })
   await lead.run('write', chapter)
   await lead.run('send_message', report, { as: reviewer })
