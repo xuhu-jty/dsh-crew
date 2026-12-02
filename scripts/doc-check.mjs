@@ -86,8 +86,8 @@ function checkCraftProvenance(craftText) {
   const lines = craftText.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    // 1. 核验复用工具行内引用的本地技能目录与反引号子文件是否真实存在
-    if (/^\s*-\s*复用工具/.test(line)) {
+    // 1. 核验复用工具/目标赛场行内引用的本地技能目录与反引号子文件是否真实存在
+    if (/^\s*-\s*(?:复用工具|目标赛场)/.test(line)) {
       const absDirs = [...line.matchAll(/`([A-Za-z]:[\\/][^`]+|\/[^`]+)`/g)]
         .map(m => m[1])
         .filter(p => { try { return fs.statSync(p).isDirectory() } catch { return false } })
@@ -101,20 +101,15 @@ function checkCraftProvenance(craftText) {
         }
       }
     }
-    // 2. 核验活标尺行：若声明"对标"且未写"无外部原件"，必须附真实 URL 或磁盘上存在的本地样本路径
-    if (/^\s*-\s*活标尺/.test(line) && /对标/.test(line) && !/无外部原件/.test(line)) {
-      const hasUrl = /https?:\/\/[^\s)）>`]+/i.test(line)
-      const pathCandidates = [
-        ...[...line.matchAll(/`([^`]+)`/g)].map(m => m[1]),
-        ...[...line.matchAll(/([A-Za-z]:[\\/][^\s,，；;）)`]+|[\w./\\-]+?\.(?:md|html|mp4|mov|png|jpe?g|webp|pdf|json|js|ts|py|go))/gi)].map(m => m[1]),
-      ]
-      const hasExistingLocal = pathCandidates.some((c) => {
-        const clean = c.split('?')[0]
-        const abs = path.isAbsolute(clean) ? clean : path.resolve(root, clean)
-        return fs.existsSync(abs)
-      })
-      if (!hasUrl && !hasExistingLocal) {
-        errs.push(`.team/craft.md:${i + 1} 假对标幻觉拦截：写了"对标"却没有任何可核验的 URL 或本地真实样本路径；未实查外部原件时必须如实写「无外部原件（依据：<真实本地路径>）」`)
+    // 2. 核验活标尺行：封堵"无外部原件"偷懒后门！除非显式声明"离线环境无法联网"，否则必须附真实 https:// 调研出处或外部参考样本路径
+    if (/^\s*-\s*活标尺/.test(line)) {
+      if (/无外部原件/.test(line) && !/离线环境无法联网/.test(line)) {
+        errs.push(`.team/craft.md:${i + 1} 偷懒免调拦截：非断网环境严禁写"无外部原件"跳过外部行业与平台爆款深调，必须先联网查证并附上真实 https:// 出处链接`)
+      } else if (!/离线环境无法联网/.test(line)) {
+        const hasUrl = /https?:\/\/[^\s)）>`]+/i.test(line)
+        if (!hasUrl) {
+          errs.push(`.team/craft.md:${i + 1} 假对标/缺调研拦截：活标尺必须包含联网深调的真实 https:// 出处链接（若确属断网沙盒须注明「离线环境无法联网（依据：<真实本地路径>）」）`)
+        }
       }
     }
   }

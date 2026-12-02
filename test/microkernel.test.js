@@ -212,7 +212,7 @@ test('fault injection 5: .team/craft.md is kept across milestones, capped at 40 
   fs.writeFileSync(path.join(dir, 'PROJECT.md'), '# P\n\n## 目的\n\n做短片。\n\n## 升级\n\n从"做短片"到"前 3 秒留人、全片零字幕穿模"。\n\n## 成功标准\n\n- [ ] 30 秒成片\n')
   fs.writeFileSync(path.join(dir, '.team', 'STATE.md'), '---\nstage: build\nmilestone: M1\nupdated: 2026-12-02T23:00+08:00\nwaiting: []\n---\n')
   fs.writeFileSync(path.join(dir, 'AGENTS.local.md'), '# 状态卡\n')
-  fs.writeFileSync(path.join(dir, '.team', 'craft.md'), '# 手艺卡\n- 活标尺：样片 A · 前 3 秒 2 次切镜\n')
+  fs.writeFileSync(path.join(dir, '.team', 'craft.md'), '# 手艺卡\n- 活标尺：样片拆解（https://example.com/benchmark） · 前 2 秒口播钩子\n')
 
   // --milestone 不会把 .team/craft.md 当残留过程文件报错
   const okRun = spawnSync(process.execPath, [DOC_CHECK, '--milestone', dir], { encoding: 'utf8' })
@@ -303,15 +303,25 @@ test('fault injection 7: doc-check blocks hallucinated benchmarks, fake skill fi
   const bad = spawnSync(process.execPath, [DOC_CHECK, dir], { encoding: 'utf8' })
   assert.equal(bad.status, 1)
   assert.match(bad.stdout, /引用了不存在的文件「ghost-nonexistent\.md」/)
-  assert.match(bad.stdout, /假对标幻觉拦截/)
+  assert.match(bad.stdout, /假对标\/缺调研拦截/)
   assert.match(bad.stdout, /疑似剧场式假验证/)
 
-  // 换成真实存在的路径 + 真实进程执行后全绿通过
+  // 写"无外部原件"偷懒跳过联网调研 → 同样被拦截
+  fs.writeFileSync(path.join(dir, '.team', 'craft.md'), [
+    '# 项目手艺卡',
+    `- 目标赛场与工具配比：短视频获客 · 挂载 \`${fakeSkill}\`（参考 \`real-rule.md\`）`,
+    '- 活标尺（附实查出处）：无外部原件（依据：`scenes/hook.html`）',
+  ].join('\n'))
+  const lazy = spawnSync(process.execPath, [DOC_CHECK, dir], { encoding: 'utf8' })
+  assert.equal(lazy.status, 1)
+  assert.match(lazy.stdout, /偷懒免调拦截/)
+
+  // 附上联网深调真实 URL + 真实进程执行后全绿通过
   fs.writeFileSync(path.join(dir, 'scripts', 'verify.mjs'), 'import { spawnSync } from "node:child_process"; spawnSync(process.execPath, ["-e", "process.exit(0)"]);\n')
   fs.writeFileSync(path.join(dir, '.team', 'craft.md'), [
     '# 项目手艺卡',
-    `- 复用工具与真源：挂载 \`${fakeSkill}\`（参考 \`real-rule.md\`）`,
-    '- 活标尺（附实查出处）：无外部原件（依据：`scenes/hook.html`） · 真实运行抽帧',
+    `- 目标赛场与工具配比：短视频获客 · 挂载 \`${fakeSkill}\`（参考 \`real-rule.md\`）`,
+    '- 活标尺（附实查出处）：行业爆款拆解（https://example.com/douyin-b2b-breakdown） · 前 2 秒真人口播痛点钩子 + 真机实录',
   ].join('\n'))
   const good = spawnSync(process.execPath, [DOC_CHECK, dir], { encoding: 'utf8' })
   assert.equal(good.status, 0, good.stdout)
